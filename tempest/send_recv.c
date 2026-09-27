@@ -4,6 +4,7 @@
 #include <netdb.h>
 #include <unistd.h>
 #include <sys/time.h>
+#include <string.h>
 
 
 // loop and send till requested bytes are fully sent
@@ -29,11 +30,12 @@ int recv_all(int sockfd, char** response) {
     while ((bytes_read = recv(sockfd, chunk, chunksize, 0)) > 0) {
         char *temp = realloc(full_buffer, total_received+bytes_read+1);
         full_buffer = temp;
-        mem_cpy(full_buffer+total_received, chunk, bytes_read); // append the chunk to main buffer
+        memcpy(full_buffer+total_received, chunk, bytes_read); // append the chunk to main buffer
         total_received+=bytes_read;
     }
     full_buffer[total_received] = '\0';
     
+    *response = full_buffer;
     return (bytes_read==-1) ? -1 : 0;
     
 }

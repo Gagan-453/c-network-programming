@@ -4,6 +4,9 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
+#include <unistd.h>
+#include "helper.h"
+#include "send_recv.h"
 
 int connect_to_server(const char *hostname, const char *port) {
     struct addrinfo hints, *res;
@@ -56,5 +59,70 @@ int main(int argc, char *argv[]) {
         else flag_raw = 1;
     }
     char *city = argv[1];
+    char *encoded_city = url_encode(city);
+
+    int sockfd = connect_to_server("wttr.in", "80");
+    if (sockfd == -1) {
+        printf("tempest: connection failed\n");
+        free(encoded_city);
+        return 1;
+    }
+
+    char request[512];
+
+    snprintf(request, sizeof(request), 
+            "GET /%s?0 HTTP/1.1\r\n"
+            "Host: wttr.in\r\n"
+            "User-Agent: curl/8.5.0\r\n"
+            "Connection: close\r\n"
+            "\r\n", encoded_city
+    );
+
+    free(encoded_city);
+
+    //raw request
+    if (flag_raw) {
+        printf("> %s", request); 
+    }
+
+    if (send_all(sockfd, request, strlen(request)) == -1) {
+        fprintf(stderr, "tempest: failed to send request\n");
+        close(sockfd);
+        return 1;
+    }
+
+    char *response;
+    if (recv_all(sockfd, &response) == -1) {
+        fprintf(stderr, "tempest: request timed out or failed\n");
+        free(response);
+        close(sockfd);
+        return 1;
+    }
+
+    close(sockfd);
+
+    // check for 404 error in response
+    if (strncmp(response, "HTTP/1.1 404", 12) == 0) {
+        printf("tempest: invalid location\n");
+        free(response);
+        return 1;
+    }
+
+    //skip headers and print the body of the response
+    char *body = strstr(response, "\r\n\r\n");
+    if (body) {
+        body += 4; // Move past the "\r\n\r\n"
+    } 
+    else {
+        body = response;
+    }
+
+    if (flag_raw) {
+        printf("%s", response);
+    }
+    else {
+        printf("%s", body);
+    }
+    free(response);
     return 0;
 }
