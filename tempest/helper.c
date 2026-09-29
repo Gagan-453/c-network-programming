@@ -30,6 +30,46 @@ char* url_encode(const char *str) {
 }
 
 // function to add > in front of request and < for response if --raw flag is given
-char* format_response(const char *str) {
-    return NULL;
+char* format_response(const char *request,const char *str) {
+    char *output_string = malloc((strlen(request) * 3) + (strlen(str) * 3) + 1);
+    if (!output_string) return NULL;
+
+    char *out = output_string;
+    const char *in = request;
+    while (*in) {
+        *out++ = '>';
+        *out++ = ' ';
+        while (*in && *in != '\n') {
+            *out++ = *in++;
+        }
+        if (*in == '\n') {
+            *out++ = *in++;
+        }
+    }
+
+    const char *body_start = strstr(str, "\r\n\r\n");
+    if (body_start) {
+        body_start += 4; // Move past the "\r\n\r\n" to the start of the body
+    } else {
+        body_start = str + strlen(str);
+    }
+
+    in = str;
+    while (in < body_start) {
+        *out++ = '<';
+        *out++ = ' ';
+        while (in < body_start && *in != '\n') {
+            *out++ = *in++;
+        }
+        if (in < body_start && *in == '\n') {
+            *out++ = *in++;
+        }
+    }
+    while (*in) {
+        *out++ = *in++;
+    }
+
+    *out = '\0';
+    return output_string;
+
 }

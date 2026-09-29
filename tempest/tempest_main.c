@@ -80,11 +80,6 @@ int main(int argc, char *argv[]) {
 
     free(encoded_city);
 
-    //raw request
-    if (flag_raw) {
-        printf("> %s", request); 
-    }
-
     if (send_all(sockfd, request, strlen(request)) == -1) {
         fprintf(stderr, "tempest: failed to send request\n");
         close(sockfd);
@@ -117,8 +112,10 @@ int main(int argc, char *argv[]) {
         body = response;
     }
 
+    char *formatted_response = format_response(request, response);
+
     if (flag_raw) {
-        printf("%s", response);
+        printf("%s", formatted_response);
     }
     else {
         printf("%s", body);
