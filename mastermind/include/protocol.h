@@ -7,9 +7,9 @@
 #define MAGIC_PACKET 0x47414D45 // "GAME"
 
 // UDP Broadcast Payload
-typedef struct {
-    int magic;
-    int port;
+typedef struct __attribute__((packed)){
+    uint32_t magic;
+    uint16_t port;
     char name[32];
 } udp_broadcast_t;
 
@@ -22,12 +22,33 @@ typedef enum {
     CMD_FEEDBACK      = 0x05,
     CMD_GAME_OVER     = 0x06,
     CMD_DISCONNECT    = 0x07
-} tcp_opcode_t;
+} opcode_t;
 
 // Standard TCP Packet Header
-typedef struct {
-    tcp_opcode_t opcode;
-    int payload_len;
-} tcp_header_t;
+typedef struct __attribute__((packed)){
+    opcode_t opcode;
+    uint16_t payload_len;
+} game_packet_header_t;
+
+// COST CUTTING STRUCTURES
+#define CHUNK_DATA_SIZE 4 
+
+typedef enum {
+    UDP_TYPE_DATA = 0x01,
+    UDP_TYPE_ACK  = 0x02
+} udp_msg_type_t;
+
+typedef struct __attribute__((packed)) {
+    udp_msg_type_t type;  // Always UDP_TYPE_DATA
+    uint16_t seq_num; // Sequence number of this chunk (0, 1, 2...)
+    uint16_t total_chunks;// Total chunks expected for this message
+    uint8_t data_len;// No. of bytes of data in this chunk
+    char data[CHUNK_DATA_SIZE];
+} udp_chunk_t;
+
+typedef struct __attribute__((packed)) {
+    udp_msg_type_t type; // Always UDP_TYPE_ACK
+    uint16_t seq_num; // The sequence number being acknowledged
+} udp_ack_t;
 
 #endif
