@@ -146,3 +146,67 @@ void print_peers(const peer_t* peers, int peer_count) {
     // Force the "> " to render on the screen immediately
     fflush(stdout); 
 }
+
+int setup_tcp_server_socket(uint16_t port) {
+    /* When the game starts, it needs to open a TCP socket and wait for someone to challenge it*/
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0) {
+        perror("socket");
+        exit(EXIT_FAILURE);
+    }
+
+    int enable = 1;
+    if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable)) < 0) {
+        perror("setsockopt SO_REUSEADDR failed");
+        exit(EXIT_FAILURE);
+    }
+
+    // struct used to define an IP address and Port
+    struct sockaddr_in server_addr;
+    memset(&server_addr, 0, sizeof(server_addr));
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(port);
+    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+
+    if (bind(sock, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0) {
+        perror("bind failed");
+        exit(EXIT_FAILURE);
+    }
+
+    // Tell the OS to listen for incoming connections.
+    // 5 is the maximum number of queued connections (backlog)
+    if (listen(sock, 5) < 0) {
+        perror("listen failed");
+        exit(EXIT_FAILURE);
+    }
+
+    return sock;
+
+}
+
+int connect_to_peer_tcp(const char* ip, uint16_t port) {
+    /* Client function to connect to a peer */
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0) {
+        perror("socket");
+        return -1;
+    }
+
+    struct sockaddr_in peer_addr;
+    memset(&peer_addr, 0, sizeof(peer_addr));
+    peer_addr.sin_family = AF_INET;
+    peer_addr.sin_port = htons(port);
+    if (inet_pton(AF_INET, ip, &peer_addr.sin_addr) <= 0) {
+        perror("inet_pton failed");
+        close(sock);
+        return -1;
+    }
+    
+    if (connect(sock, (struct sockaddr*)&peer_addr, sizeof(peer_addr)) < 0) {
+        perror("connect failed");
+        close(sock);
+        return -1;
+    }
+
+    return sock;
+}
