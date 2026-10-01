@@ -122,3 +122,27 @@ void cleanup_stale_peers(peer_t* peers, int* peer_count, int timeout_seconds) {
         }
     }
 }
+
+void print_peers(const peer_t* peers, int peer_count) {
+    // Clear screen and move cursor to home
+    printf("\033[2J\033[H"); 
+    printf("Players Online:\n");
+
+    // Formatted header to perfectly match the data row
+    printf("%-8s %-12s %-15s %-7s %s\n", "ID", "Name", "IP Addr", "Port", "Last Seen");
+    
+    for (int i = 0; i < peer_count; i++) {
+        printf("%-8d %-12s %-15s %-7d %d s. ago\n", 
+            peers[i].id, 
+            peers[i].name, 
+            peers[i].ip_addr, 
+            peers[i].port, 
+            (int)difftime(time(NULL), peers[i].last_seen));
+    }
+
+    printf("____________________________________________________\n");
+    printf("> ");
+    
+    // Force the "> " to render on the screen immediately
+    fflush(stdout); 
+}
