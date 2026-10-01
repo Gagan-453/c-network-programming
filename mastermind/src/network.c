@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "protocol.h"
+#include "network.h"
 
 #define UDP_BROADCAST_PORT 9000
 int setup_udp_broadcast_socket(void) {
@@ -66,4 +67,58 @@ void send_udp_broadcast(int udp_sock, uint16_t listen_port, const char* name) {
        perror("sendto failed");
        //exit(EXIT_FAILURE);
    }
+}
+
+void handle_incoming_udp(int udp_sock, peer_t* peers, int* peer_count, int max_peers) {
+    /*select() will tell our main() loop whenever data arrives on udp_sock. When that happens, main() calls this function.*/
+    struct sockaddr_in src_addr;
+    socklen_t addrlen = sizeof(src_addr);
+    udp_broadcast_t recv_msg;
+    if (recvfrom(udp_sock, &recv_msg, sizeof(recv_msg), 0, (struct sockaddr*) &src_addr, &addrlen) < 0) {
+        perror("recvfrom failed");
+        return;
+    }
+
+    // Check if the received message has the correct magic number
+    if (ntohl(recv_msg.magic) != MAGIC_PACKET) {
+        return;
+    }
+
+    char* sender_ip = inet_ntoa(src_addr.sin_addr);  // Transforms a 32-bit in_addr structure into a human-readable IP addres
+    // Check if the peer is already in the list
+    for (int i = 0; i < *peer_count; i++) {
+        if (strcmp(peers[i].name, recv_msg.name) == 0 && strcmp(peers[i].ip_addr, sender_ip) == 0) {
+            peers[i].last_seen = time(NULL); // Update their timestamp
+            return;
+        }
+    }
+
+    // add new peer if there's space
+    if (*peer_count < max_peers) {
+        peers[*peer_count].id = *peer_count + 1;
+        strncpy(peers[*peer_count].name, recv_msg.name, sizeof(peers[*peer_count].name) - 1);
+        peers[*peer_count].name[sizeof(peers[*peer_count].name) - 1] = '\0';
+
+        strncpy(peers[*peer_count].ip_addr, sender_ip, sizeof(peers[*peer_count].ip_addr) - 1);
+        peers[*peer_count].ip_addr[sizeof(peers[*peer_count].ip_addr) - 1] = '\0';
+
+        peers[*peer_count].port = ntohs(recv_msg.port);
+        peers[*peer_count].last_seen = time(NULL);
+        (*peer_count)++;
+    }
+}
+
+void cleanup_stale_peers(peer_t* peers, int* peer_count, int timeout_seconds) {
+    time_t current_time = time(NULL);
+    for (int i = 0; i < *peer_count; ) {
+        if (difftime(current_time, peers[i].last_seen) > timeout_seconds) {
+            // Remove stale peer by shifting the array
+            for (int j = i; j < *peer_count - 1; j++) {
+                peers[j] = peers[j + 1];
+            }
+            (*peer_count)--;
+        } else {
+            i++;
+        }
+    }
 }
