@@ -12,6 +12,8 @@
 #include "logger.h"
 #include "protocol.h"
 
+char secret_sequence[6] = {0};
+
 // Define basic states for the game loop
 typedef enum {
     STATE_IDLE,
@@ -108,7 +110,7 @@ int main(int argc, char* argv[]) {
             last_broadcast_time = current_time;
         }
 
-        // --- HANDLE USER INPUT ---
+        // handle user input
         if (FD_ISSET(STDIN_FILENO, &read_fds)) {
             char input[256];
             if (fgets(input, sizeof(input), stdin) != NULL) {
@@ -132,7 +134,11 @@ int main(int argc, char* argv[]) {
                             
                             if (active_game_sock >= 0) {
                                 printf("Connected! Sending challenge request...\n");
-                                // TODO: Send the challenge struct payload over TCP here
+                                // Send the challenge struct payload over TCP
+                                game_packet_header_t req;
+                                req.opcode = CMD_CHALLENGE_REQ;
+                                req.payload_len = 0;
+                                send(active_game_sock, &req, sizeof(req), 0);
                                 current_state = STATE_WAITING_FOR_ACCEPT;
                             }
                         } else {
@@ -143,11 +149,70 @@ int main(int argc, char* argv[]) {
                         break;
                     }
                 }
-                // TODO: Handle user input during active game states (typing 'yes'/'no' or guessing)
+                
+
+                // answer the challenge (Y/N)
+                if (active_game_sock != -1 && current_state == STATE_IDLE) {
+                    if (strcmp(input, "yes") == 0) {
+                        game_packet_header_t res;
+                        res.opcode = CMD_CHALLENGE_RES;
+                        res.payload_len = 1; 
+                        
+                        // Send the header, then send the payload 'Y'
+                        send(active_game_sock, &res, sizeof(res), 0);
+                        send(active_game_sock, "Y", 1, 0);
+                        
+                        current_state = STATE_PLAYING_MASTER;
+                        printf("Challenge accepted! You are the Mastermind.\nWait for the breaker to guess.\n> ");
+                        fflush(stdout);
+                        
+                    } else if (strcmp(input, "no") == 0) {
+                        game_packet_header_t res;
+                        res.opcode = CMD_CHALLENGE_RES;
+                        res.payload_len = 1; 
+                        
+                        send(active_game_sock, &res, sizeof(res), 0);
+                        send(active_game_sock, "N", 1, 0);
+                        
+                        close(active_game_sock);
+                        active_game_sock = -1;
+                        printf("Challenge rejected.\n> ");
+                        fflush(stdout);
+                    }
+                }
+                else if (current_state == STATE_PLAYING_MASTER) {
+                    if (strlen(secret_sequence) == 0) {
+                        if (validate_sequence(input)) {
+                            strcpy(secret_sequence, input);
+                            printf("Secret sequence set! Waiting for feedback...\n> ");
+                            fflush(stdout);
+                        }
+                        else {
+                            printf("Invalid sequence. Please enter a valid 5-digit sequence.\n> ");
+                            fflush(stdout);
+                        }
+                    }
+                }
+                else if (current_state == STATE_PLAYING_BREAKER) {
+                    if (validate_sequence(input)) {
+                        // Send the guess to the Mastermind
+                        game_packet_header_t guess_pkt;
+                        guess_pkt.opcode = CMD_GUESS;
+                        guess_pkt.payload_len = 5; 
+                        
+                        send(active_game_sock, &guess_pkt, sizeof(guess_pkt), 0);
+                        send(active_game_sock, input, 5, 0);
+                        
+                    }
+                    else {
+                        printf("Invalid guess. Please enter a valid 5-digit sequence.\n> ");
+                        fflush(stdout);
+                    }
+                }
             }
         }
 
-        // --- HANDLE INCOMING UDP DISCOVERY ---
+        //HANDLE INCOMING UDP DISCOVERY
         if (FD_ISSET(udp_sock, &read_fds)) {
             int old_count = peer_count;
             handle_incoming_udp(udp_sock, peers, &peer_count, 10);
@@ -158,7 +223,7 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // --- HANDLE INCOMING TCP CONNECTIONS ---
+        //HANDLE INCOMING TCP
         if (FD_ISSET(tcp_server_sock, &read_fds)) {
             struct sockaddr_in client_addr;
             socklen_t client_len = sizeof(client_addr);
@@ -170,18 +235,103 @@ int main(int argc, char* argv[]) {
                     printf("Rejected incoming connection from %s (Already in game)\n", inet_ntoa(client_addr.sin_addr));
                     close(incoming_sock);
                 } else {
-                    printf("\nIncoming challenge from %s! (Type 'yes' or 'no')\n> ", inet_ntoa(client_addr.sin_addr));
-                    fflush(stdout);
                     active_game_sock = incoming_sock;
-                    // TODO: Receive challenge packet and transition state
                 }
             }
         }
 
         // --- HANDLE INCOMING TCP GAME DATA ---
         if (active_game_sock != -1 && FD_ISSET(active_game_sock, &read_fds)) {
-            // TODO: call recv() on active_game_sock to process game packets
             // If recv() returns 0, the opponent disconnected. Reset to STATE_IDLE.
+            game_packet_header_t header;
+            int bytes_received = recv(active_game_sock, &header, sizeof(header), 0);
+
+            if (bytes_received<=0) {
+                printf("\n[Network] Opponent disconnected.\n> ");
+                close(active_game_sock);
+                active_game_sock = -1;
+                current_state = STATE_IDLE;
+            }
+            else {
+                //Read the payload
+                char payload[256] = {0};
+                if (header.payload_len>0) {
+                    recv(active_game_sock, payload, header.payload_len, 0);
+                }
+
+                // route the packet based on opcode
+                if (header.opcode == CMD_CHALLENGE_REQ) {
+                    printf("\nIncoming challenge! Type 'yes' to accept or 'no' to reject.\n> ");
+                    fflush(stdout);
+
+                }
+                else if (header.opcode == CMD_CHALLENGE_RES) {
+                    if (payload[0] == 'Y') {
+                        current_state = STATE_PLAYING_BREAKER;
+                        printf("\nChallenge accepted! You are the Breaker.\nMake your guess first 5-digit guess:\n> ");
+                        fflush(stdout);
+                    }
+                    else {
+                        printf("\nChallenge rejected.\n> ");
+                        close(active_game_sock);
+                        active_game_sock = -1;
+                        current_state = STATE_IDLE;
+                        fflush(stdout);
+                    }
+                }
+                else if (header.opcode == CMD_GUESS) {
+                    payload[5] = '\0'; // Guarantee null-termination
+                    printf("\nBreaker guessed: %s\n", payload);
+
+                    char feedback[6];
+                    get_feedback(secret_sequence, payload, feedback);
+                    printf("Calculated feedback: %s\n> ", feedback);
+                    fflush(stdout);
+
+                    // send the feedback back to the breaker
+                    game_packet_header_t fb_hdr;
+                    fb_hdr.opcode = CMD_FEEDBACK;
+                    fb_hdr.payload_len = 5;
+                    send(active_game_sock, &fb_hdr, sizeof(fb_hdr), 0);
+                    send(active_game_sock, feedback, 5, 0);
+
+                    //If they got it right, end the game!
+                    if (strcmp(feedback, "xxxxx") == 0) {
+                        printf("\nThey broke the code! Game Over.\n> ");
+                        fflush(stdout);
+                        close(active_game_sock);
+                        active_game_sock = -1;
+                        current_state = STATE_IDLE;
+                        secret_sequence[0] = '\0'; // Reset the secret for the next game
+                    }
+
+                }
+                else if (header.opcode == CMD_FEEDBACK) {
+                    payload[5] = '\0';
+                    printf("\nFeedback: %s\n", payload);
+                    
+                    if (strcmp(payload, "xxxxx") == 0) {
+                        printf("You cracked it! Game Over.\n> ");
+                        close(active_game_sock);
+                        active_game_sock = -1;
+                        current_state = STATE_IDLE;
+                    } else {
+                        printf("Enter next guess:\n> ");
+                    }
+                    fflush(stdout);
+                }
+                else if (header.opcode == CMD_GAME_OVER || header.opcode == CMD_DISCONNECT){
+                    printf("\nOpponent ended the game.\n> ");
+                            fflush(stdout);
+                            close(active_game_sock);
+                            active_game_sock = -1;
+                            current_state = STATE_IDLE;
+                }
+                else {
+                    printf("\nInvalid header opcode.\n>");
+                    fflush(stdout);
+                }
+            }
         }
     }
 

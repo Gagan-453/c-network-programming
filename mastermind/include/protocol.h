@@ -15,13 +15,13 @@ typedef struct __attribute__((packed)){
 
 // TCP Communication Verbs (Opcodes)
 typedef enum {
-    CMD_CHALLENGE_REQ = 0x01,
-    CMD_CHALLENGE_RES = 0x02,
-    CMD_GAME_START    = 0x03,
-    CMD_GUESS         = 0x04,
-    CMD_FEEDBACK      = 0x05,
-    CMD_GAME_OVER     = 0x06,
-    CMD_DISCONNECT    = 0x07
+    CMD_CHALLENGE_REQ = 1,
+    CMD_CHALLENGE_RES = 2,
+    CMD_GAME_START    = 3,
+    CMD_GUESS         = 4,
+    CMD_FEEDBACK      = 5,
+    CMD_GAME_OVER     = 6,
+    CMD_DISCONNECT    = 7
 } opcode_t;
 
 // Standard TCP Packet Header
@@ -34,8 +34,8 @@ typedef struct __attribute__((packed)){
 #define CHUNK_DATA_SIZE 4 
 
 typedef enum {
-    UDP_TYPE_DATA = 0x01,
-    UDP_TYPE_ACK  = 0x02
+    UDP_TYPE_DATA = 1,
+    UDP_TYPE_ACK  = 2
 } udp_msg_type_t;
 
 typedef struct __attribute__((packed)) {
