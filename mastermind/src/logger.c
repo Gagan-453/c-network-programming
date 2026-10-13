@@ -3,16 +3,23 @@
 #include <time.h>
 #include <sys/time.h>
 #include <stdbool.h>
+#include <string.h>
 #include "logger.h"
 
 bool logging_enabled = false;
 
 static FILE* log_file = NULL; // file pointer
 
-void init_logger(bool enable) {
+void init_logger(bool enable, const char* prog_path) {
     logging_enabled = enable;
     if (logging_enabled) {
-        log_file = fopen("log.txt", "a");
+        // log.txt goes in the same directory as the program
+        char path[1024] = "log.txt";
+        const char* slash = strrchr(prog_path, '/');
+        if (slash != NULL) {
+            snprintf(path, sizeof(path), "%.*s/log.txt", (int)(slash - prog_path), prog_path);
+        }
+        log_file = fopen(path, "a");
         if (!log_file) {
             perror("Failed to open log.txt");
             logging_enabled = false; // Disable logging if file can't be opened
@@ -34,7 +41,7 @@ void log_event(const char* format, ...) {
     curtime = tv.tv_sec;
     strftime(time_buffer, 30, "%Y-%m-%d %H:%M:%S", localtime(&curtime));
 
-    fprintf(log_file, "[%s.%06ld] [LOG] ", time_buffer, tv.tv_usec);
+    fprintf(log_file, "[%s.%06ld] [LOG] ", time_buffer, (long)tv.tv_usec);
 
     // Handle the custom format arguments (like %s, %d)
     va_list args;
