@@ -7,7 +7,7 @@
 extern bool logging_enabled;
 
 // opens log.txt in append mode
-void init_logger(bool enable);
+void init_logger(bool enable, const char* prog_path);
 
 // Logs an event with the exact timestamp format requested
 void log_event(const char* format, ...);

@@ -15,18 +15,18 @@ typedef struct __attribute__((packed)){
 
 // TCP Communication Verbs (Opcodes)
 typedef enum {
-    CMD_CHALLENGE_REQ = 1,
-    CMD_CHALLENGE_RES = 2,
-    CMD_GAME_START    = 3,
-    CMD_GUESS         = 4,
-    CMD_FEEDBACK      = 5,
-    CMD_GAME_OVER     = 6,
-    CMD_DISCONNECT    = 7
+    CMD_CHALLENGE_REQ = 1, // challenger -> opponent, payload: challenger's name
+    CMD_CHALLENGE_RES = 2, // opponent -> challenger, payload: 1 byte 'Y' (accept), 'N' (reject) or 'B' (busy)
+    CMD_GAME_START    = 3, // mastermind -> codebreaker once the master sequence is set, no payload
+    CMD_GUESS         = 4, // codebreaker -> mastermind, payload: 5 digits
+    CMD_FEEDBACK      = 5, // mastermind -> codebreaker, payload: 5 chars of 'x', 'o', '-'
+    CMD_GAME_OVER     = 6, // mastermind -> codebreaker, payload: the 5 digit master sequence
+    CMD_DISCONNECT    = 7  // either player, no payload
 } opcode_t;
 
-// Standard TCP Packet Header
+// Standard TCP Packet Header (3 bytes, payload_len in network byte order)
 typedef struct __attribute__((packed)){
-    opcode_t opcode;
+    uint8_t opcode;
     uint16_t payload_len;
 } game_packet_header_t;
 
