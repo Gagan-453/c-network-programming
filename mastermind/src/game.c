@@ -1,6 +1,8 @@
 #include <stdbool.h>
 #include <string.h>
 #include <ctype.h>
+#include <stdio.h>
+#include "game.h"
 
 bool validate_sequence(const char* seq) {
     /* Validates that a user's guess is exactly 5 characters long and consists entirely of numerical digits (0-9). Returns true if valid.*/
@@ -71,4 +73,43 @@ void get_feedback(const char* master, const char* guess, char* feedback) {
         feedback[pos++] = '-'; 
     }
     feedback[5] = '\0';
+}
+
+bool feedback_matches(const char* master, const char* guess, const char* fb) {
+    char correct[6];
+    get_feedback(master, guess, correct);
+    int x_diff = 0;
+    int o_diff = 0;
+    for (int i=0; i<5; i++) {
+        x_diff += (correct[i] == 'x') - (fb[i] == 'x');
+        o_diff += (correct[i] == 'o') - (fb[i] == 'o');
+    }
+    return x_diff == 0 && o_diff == 0;
+}
+
+void reset_board(board_t* board) {
+    memset(board, 0, sizeof(*board));
+}
+
+void render_board(const board_t* board, const char* title) {
+    // Clear screen and move cursor to home
+    printf("\033[2J\033[H");
+    printf("%s\n\n", title);
+
+    for (int i=0; i<MAX_ATTEMPTS; i++) {
+        printf("%s  ", i < board->num_attempts ? board->attempts[i] : "*****");
+        if (i < board->num_feedback) {
+            // o yellow, x green, - red
+            for (int j=0; j<5; j++) {
+                char c = board->feedback[i][j];
+                const char* color = (c == 'x') ? "\033[32m" : (c == 'o') ? "\033[33m" : "\033[31m";
+                printf("%s%c\033[0m", color, c);
+            }
+        } else {
+            printf("*****");
+        }
+        printf("\n");
+    }
+    printf("-----\n");
+    printf("%s\n\n", board->master[0] ? board->master : "*****");
 }

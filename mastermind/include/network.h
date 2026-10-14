@@ -37,5 +37,7 @@ int send_reliable_udp(int sock, struct sockaddr_in* dest, const void* data, int 
 int recv_reliable_udp(int sock, struct sockaddr_in* src, void* buffer, int max_len);
 
 void print_peers(const peer_t* peers, int peer_count, const char* status);
+// Redraws only the list, without touching the line the user is typing on
+void refresh_peers(const peer_t* peers, int peer_count, const char* status);
 
 #endif
