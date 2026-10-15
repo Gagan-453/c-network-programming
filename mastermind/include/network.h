@@ -32,9 +32,13 @@ int connect_to_peer_tcp(const char* ip, uint16_t port);
 void configure_game_socket(int sock);
 
 // COST CUTTING FUNCTIONS
-int setup_udp_game_socket(uint16_t port);
-int send_reliable_udp(int sock, struct sockaddr_in* dest, const void* data, int len);
-int recv_reliable_udp(int sock, struct sockaddr_in* src, void* buffer, int max_len);
+// Reliable connections over UDP. Each connection is handed to main() as a normal
+
+int setup_udp_game_socket(uint16_t* port); // socket descriptor, so the game code reads and writes it exactly like the TCP socket.
+int rudp_connect(const char* ip, uint16_t port);
+int rudp_receive(struct sockaddr_in* src);
+void rudp_tick(void);
+bool rudp_pending(void);
 
 void print_peers(const peer_t* peers, int peer_count, const char* status);
 // Redraws only the list, without touching the line the user is typing on
