@@ -22,6 +22,7 @@
 #define MAX_LISTED_PEERS 10
 
 static int next_peer_id = 1;
+bool cost_cutting_mode = false;
 
 // Local IPv4 addresses (to recognise our own broadcasts) and the broadcast address of every interface
 static struct in_addr local_ips[MAX_INTERFACES];
@@ -110,7 +111,7 @@ void send_udp_broadcast(int udp_sock, uint16_t listen_port, const char* name) {
         It grabs name and port, adds magic_packet identifier and sends a UDP broadcast to the network
     */
    udp_broadcast_t broadcast_msg;
-   broadcast_msg.magic = htonl(MAGIC_PACKET);
+   broadcast_msg.magic = htonl(cost_cutting_mode ? MAGIC_PACKET_CC : MAGIC_PACKET);
    broadcast_msg.port = htons(listen_port);
    strncpy(broadcast_msg.name, name, sizeof(broadcast_msg.name) - 1);
    broadcast_msg.name[sizeof(broadcast_msg.name) - 1] = '\0';
@@ -152,7 +153,7 @@ bool handle_incoming_udp(int udp_sock, peer_t* peers, int* peer_count, int max_p
     }
 
     // Check if the received message has the correct magic number
-    if (bytes != sizeof(recv_msg) || ntohl(recv_msg.magic) != MAGIC_PACKET) {
+    if (bytes != sizeof(recv_msg) || ntohl(recv_msg.magic) != (cost_cutting_mode ? MAGIC_PACKET_CC : MAGIC_PACKET)) {
         log_event("Ignored UDP packet from %s (not from this program)", inet_ntoa(src_addr.sin_addr));
         return false;
     }

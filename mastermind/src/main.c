@@ -74,7 +74,7 @@ int main(int argc, char* argv[]) {
             cost_cutting = true;
         }
     }
-    (void)cost_cutting;
+    cost_cutting_mode = cost_cutting;
 
     if (use_log) {
         init_logger(true, argv[0]);
@@ -107,7 +107,8 @@ int main(int argc, char* argv[]) {
 
     // Initialize networking sockets
     int udp_sock = setup_udp_broadcast_socket();
-    int tcp_server_sock = setup_tcp_server_socket(&tcp_port);
+    // with --cost-cutting this is the UDP socket used for all game messages instead
+    int tcp_server_sock = cost_cutting ? setup_udp_game_socket(&tcp_port) : setup_tcp_server_socket(&tcp_port);
 
     // Initialize peer tracking and game state
     peer_t peers[10];
@@ -119,11 +120,16 @@ int main(int argc, char* argv[]) {
     game_state_t current_state = STATE_IDLE;
     int active_game_sock = -1; // Holds the TCP socket when a game is active
 
-    printf("Mastermind Node Started! Listening on TCP %d\n", tcp_port);
-    log_event("Listening on TCP port %d", tcp_port);
+    printf("Mastermind Node Started! Listening on %s %d\n", cost_cutting ? "UDP" : "TCP", tcp_port);
+    log_event("Listening on %s port %d", cost_cutting ? "UDP" : "TCP", tcp_port);
     print_peers(peers, peer_count, status);
 
     while (1) {
+        if (cost_cutting) {
+            // send what the game wrote, retransmit unACKed chunks, heartbeats, detect dead connections
+            rudp_tick();
+        }
+
         fd_set read_fds;
         FD_ZERO(&read_fds);
 
@@ -146,6 +152,11 @@ int main(int argc, char* argv[]) {
         struct timeval timeout;
         timeout.tv_sec = 1;
         timeout.tv_usec = 0;
+        if (cost_cutting && rudp_pending()) {
+            // chunks are waiting for an ACK: wake up often enough to retransmit after 0.1 s
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 10000;
+        }
 
         int activity = select(max_fd + 1, &read_fds, NULL, NULL, &timeout);
 
@@ -200,7 +211,12 @@ int main(int argc, char* argv[]) {
 
                         if (peer_idx != -1) {
                             log_event("Initiating challenge to %s", peers[peer_idx].name);
-                            active_game_sock = connect_to_peer_tcp(peers[peer_idx].ip_addr, peers[peer_idx].port);
+                            if (cost_cutting) {
+                                // opens a reliable UDP connection, used exactly like the TCP socket
+                                active_game_sock = rudp_connect(peers[peer_idx].ip_addr, peers[peer_idx].port);
+                            } else {
+                                active_game_sock = connect_to_peer_tcp(peers[peer_idx].ip_addr, peers[peer_idx].port);
+                            }
 
                             if (active_game_sock >= 0) {
                                 printf("Connected! Sending challenge request...\n");
@@ -403,7 +419,13 @@ int main(int argc, char* argv[]) {
         if (FD_ISSET(tcp_server_sock, &read_fds)) {
             struct sockaddr_in client_addr;
             socklen_t client_len = sizeof(client_addr);
-            int incoming_sock = accept(tcp_server_sock, (struct sockaddr*)&client_addr, &client_len);
+            int incoming_sock;
+            if (cost_cutting) {
+                // handles waiting UDP packets; returns a socket only for a new incoming challenge
+                incoming_sock = rudp_receive(&client_addr);
+            } else {
+                incoming_sock = accept(tcp_server_sock, (struct sockaddr*)&client_addr, &client_len);
+            }
 
             if (incoming_sock >= 0) {
                 log_event("Incoming TCP connection from %s", inet_ntoa(client_addr.sin_addr));
@@ -417,14 +439,19 @@ int main(int argc, char* argv[]) {
                     log_event("Rejected incoming connection from %s (Already in game)", inet_ntoa(client_addr.sin_addr));
 
                     // Wait (max 1 s) for the other side to close, so our reply isn't lost
-                    shutdown(incoming_sock, SHUT_WR);
-                    struct timeval wait = {1, 0};
-                    setsockopt(incoming_sock, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
-                    char junk[64];
-                    while (recv(incoming_sock, junk, sizeof(junk), 0) > 0);
+                    // (TCP only: with --cost-cutting rudp_tick() still sends the reply after close)
+                    if (!cost_cutting) {
+                        shutdown(incoming_sock, SHUT_WR);
+                        struct timeval wait = {1, 0};
+                        setsockopt(incoming_sock, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
+                        char junk[64];
+                        while (recv(incoming_sock, junk, sizeof(junk), 0) > 0);
+                    }
                     close(incoming_sock);
                 } else {
-                    configure_game_socket(incoming_sock);
+                    if (!cost_cutting) {
+                        configure_game_socket(incoming_sock);
+                    }
                     active_game_sock = incoming_sock;
                     current_state = STATE_CHALLENGE_RECEIVED;
                     opponent_name[0] = '\0';
