@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <netdb.h>
 #include <unistd.h>
 #include "helper.h"
@@ -61,7 +62,8 @@ int main(int argc, char *argv[]) {
     char *city = argv[1];
     char *encoded_city = url_encode(city);
 
-    int sockfd = connect_to_server("wttr.in", "80");
+    start_timeout(10); // the 10 seconds start before connect()
+    int sockfd = connect_to_server("wttr.is", "80");
     if (sockfd == -1) {
         printf("tempest: connection failed\n");
         free(encoded_city);
@@ -71,8 +73,8 @@ int main(int argc, char *argv[]) {
     char request[512];
 
     snprintf(request, sizeof(request), 
-            "GET /%s?0 HTTP/1.1\r\n"
-            "Host: wttr.in\r\n"
+            "GET /%s?0T HTTP/1.1\r\n"
+            "Host: wttr.is\r\n"
             "User-Agent: curl/8.5.0\r\n"
             "Connection: close\r\n"
             "\r\n", encoded_city
@@ -97,7 +99,8 @@ int main(int argc, char *argv[]) {
     close(sockfd);
 
     // check for 404 error in response
-    if (strncmp(response, "HTTP/1.1 404", 12) == 0) {
+    int invalid_location = (strncmp(response, "HTTP/1.1 404", 12) == 0);
+    if (invalid_location && !flag_raw) {
         printf("tempest: invalid location\n");
         free(response);
         return 1;
@@ -121,5 +124,5 @@ int main(int argc, char *argv[]) {
         printf("%s", body);
     }
     free(response);
-    return 0;
+    return invalid_location; // 1 for an invalid location, also with --raw
 }
