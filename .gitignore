@@ -1,0 +1,15 @@
+# build output
+*.o
+*.d
+*.dSYM/
+tempest/tempest
+mastermind/mastermind
+
+# runtime output
+log.txt
+
+# editor / OS noise
+*~
+.DS_Store
+compile_commands.json
+.cache/
